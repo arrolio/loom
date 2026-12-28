@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Checkout arrolio-ruby (sample flavor fixture)
+        uses: actions/checkout@v4
+        with:
+          repository: arrolio/arrolio-ruby
+          path: .arrolio-ruby
+
+      - name: Setup Ruby
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+          bundler-cache: true
+
+      - name: RSpec
+        env:
+          ARROLIO_REPO: ${{ github.workspace }}/.arrolio-ruby
+        run: bundle exec rspec
+
+      - name: RuboCop
+        run: bundle exec rubocop lib exe spec
