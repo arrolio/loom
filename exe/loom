@@ -1,0 +1,35 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require 'loom'
+require 'optparse'
+
+unless ARGV.first == 'compile'
+  warn 'Usage: loom compile INPUT.css [-o layout_spec.yml] [--flow-rules FILE]'
+  exit 2
+end
+ARGV.shift
+
+options = { layout_spec: 'layout_spec.yml', flow_rules: nil }
+OptionParser.new do |opts|
+  opts.banner = 'Usage: loom compile INPUT.css [-o layout_spec.yml] [--flow-rules FILE]'
+  opts.on('-o', '--output FILE', 'layout_spec output (default layout_spec.yml)') { |file| options[:layout_spec] = file }
+  opts.on('--flow-rules FILE', 'write the page_sequences flow rules to FILE') { |file| options[:flow_rules] = file }
+end.parse!(ARGV)
+
+input = ARGV.first
+abort 'loom: missing input stylesheet' unless input
+
+result = Loom.compile(File.read(input))
+result.diagnostics.each { |diagnostic| warn diagnostic }
+
+if options[:flow_rules]
+  if result.flow_rules
+    File.write(options[:flow_rules], result.flow_rules_yaml)
+  else
+    warn 'loom: the stylesheet declares no margin boxes; no flow_rules written'
+  end
+end
+File.write(options[:layout_spec], result.layout_spec_yaml)
+
+exit(result.success? ? 0 : 1)

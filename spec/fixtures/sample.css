@@ -1,0 +1,87 @@
+/* The sample flavor written in the CSS Paged Media subset.
+   Compiles to the same LayoutSpec as
+   arrolio-ruby/spec/fixtures/flavors/sample/layout_spec.yml.
+   --loom-parent is a Loom extension custom property: the Arrolio
+   style a rule inherits unspecified properties from. */
+
+@page {
+  size: A4;
+  margin: 26.5mm 25.5mm;
+
+  @top-right {
+    content: string(docidentifier);
+    font-family: Helvetica;
+    font-size: 9pt;
+    height: 18mm;
+    border-bottom: 0.5pt solid black;
+  }
+
+  @bottom-center {
+    content: counter(page);
+    font-family: Helvetica;
+    font-size: 9pt;
+    height: 18mm;
+  }
+}
+
+.body {
+  font-family: Helvetica;
+  font-size: 11pt;
+  line-height: 1.2;
+  text-align: left;
+  margin-bottom: 8pt;
+}
+
+.heading_1 { --loom-parent: body; font-family: Helvetica-Bold; font-size: 14pt; break-inside: avoid; }
+.heading_2 { --loom-parent: body; font-family: Helvetica-Bold; font-size: 12pt; break-inside: avoid; }
+.heading_3 { --loom-parent: body; font-family: Helvetica-Bold; font-size: 11pt; break-inside: avoid; }
+.heading_4 { --loom-parent: body; font-family: Helvetica-Bold; font-size: 11pt; break-inside: avoid; }
+.heading_5 { --loom-parent: body; font-family: Helvetica-Bold; font-size: 11pt; break-inside: avoid; }
+.heading_6 { --loom-parent: body; font-family: Helvetica-Bold; font-size: 11pt; break-inside: avoid; }
+
+.inline { --loom-parent: body; }
+.strong { --loom-parent: body; font-family: Helvetica-Bold; }
+.em { --loom-parent: body; font-family: Helvetica-Oblique; }
+.monospace { --loom-parent: body; font-family: Courier; }
+
+.preformatted {
+  --loom-parent: body;
+  font-family: Courier;
+  font-size: 9pt;
+  text-align: left;
+  line-height: 1.0;
+  margin-bottom: 6pt;
+}
+
+.caption_label { --loom-parent: body; }
+.note { --loom-parent: body; font-size: 11pt; margin-bottom: 8pt; }
+.note_label { --loom-parent: body; font-family: Helvetica-Oblique; }
+.example { --loom-parent: body; }
+.example_label { --loom-parent: note_label; }
+.xref { --loom-parent: body; }
+.link { --loom-parent: body; font-family: Helvetica-Oblique; }
+.identifier { --loom-parent: body; font-family: Helvetica-Oblique; }
+.term { --loom-parent: body; font-family: Helvetica-Oblique; }
+.list_bullet { --loom-parent: body; }
+.list_ordered { --loom-parent: body; }
+.list_marker { --loom-parent: body; font-family: Helvetica-Bold; }
+.table { --loom-parent: body; font-size: 10pt; }
+.table_cell { --loom-parent: table; margin-top: 2pt; margin-bottom: 2pt; }
+.table_header_cell { --loom-parent: table_cell; font-family: Helvetica-Bold; }
+.figure_caption { --loom-parent: body; font-size: 10pt; text-align: center; }
+.bibitem { --loom-parent: body; margin-top: 4pt; margin-bottom: 4pt; }
+.toc_title { --loom-parent: body; font-size: 14pt; text-align: center; margin-bottom: 26pt; }
+.toc_entry { --loom-parent: body; font-size: 11pt; }
+.toc_entry_sub { --loom-parent: toc_entry; margin-left: 12pt; }
+.cover_docidentifier { --loom-parent: body; font-family: Helvetica-Bold; font-size: 28pt; text-align: center; }
+.cover_title { --loom-parent: body; font-family: Helvetica-Bold; font-size: 16pt; text-align: center; }
+.cover_title_part { --loom-parent: cover_title; font-size: 14pt; }
+.cover_org { --loom-parent: body; font-family: Helvetica-Bold; font-size: 11pt; text-align: center; }
+.cover_label { --loom-parent: body; font-family: Helvetica; font-size: 13pt; text-align: center; }
+.doc_title { --loom-parent: body; font-family: Helvetica-Bold; font-size: 18pt; text-align: center; margin-bottom: 36pt; }
+.section_body_1 { --loom-parent: body; }
+.section_body_2 { --loom-parent: body; margin-left: 12pt; }
+.section_body_3 { --loom-parent: body; margin-left: 24pt; }
+.section_body_4 { --loom-parent: body; margin-left: 36pt; }
+.section_body_5 { --loom-parent: body; margin-left: 48pt; }
+.section_body_6 { --loom-parent: body; margin-left: 60pt; }

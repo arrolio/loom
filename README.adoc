@@ -1,0 +1,155 @@
+= Loom
+
+Loom is the authoring layer of the arrolio paged-media stack: it compiles a
+CSS Paged Media subset into the `layout_spec.yml` (and, when margin boxes
+are present, the `flow_rules.yml` page sequences) that
+https://github.com/arrolio/arrolio-ruby[arrolio] consumes.
+
+Constructs outside the supported subset never disappear silently: every one
+becomes a `Loom::Diagnostic` (code, message, line, selector).
+
+== Usage
+
+[source,ruby]
+----
+require 'loom'
+
+result = Loom.compile(File.read('style.css'))
+
+result.layout_spec_yaml   # => layout_spec.yml source (LayoutSpecDocument)
+result.flow_rules_yaml    # => flow_rules.yml source, or nil without margin boxes
+result.diagnostics        # => [Loom::Diagnostic]
+result.success?           # => true when no error-severity diagnostic
+----
+
+From the command line:
+
+[source,sh]
+----
+exe/loom compile style.css -o layout_spec.yml --flow-rules flow_rules.yml
+----
+
+`result.layout_spec` and `result.flow_rules` are lutaml-model objects
+(`Loom::Models::LayoutSpecDocument`, `Loom::Models::FlowRulesDocument`);
+their YAML is serialized by lutaml-model with `to_yaml`.
+
+== Supported CSS subset
+
+=== `@page` rules
+
+[cols="1,2"]
+|===
+| CSS | layout_spec.yml
+| `@page { ... }` | the default page template (named `body`)
+| `@page cover { ... }` | a page template `cover`, inheriting the default page declarations
+| `@page :right { ... }` | the odd-page template (`odd_page_template: right`)
+| `@page :left { ... }` | the even-page template (`even_page_template: left`)
+| `size: A4`, `size: Letter` | `page_size: A4` / `LETTER`
+| `size: A4 landscape` | `page_size: [841.89, 595.276]` (explicit point pair)
+| `size: 210mm 297mm` | matched against A4/Letter, else an explicit `[w, h]` point pair
+| `margin`, `margin-top`, ... | `margins` (CSS lengths kept as strings)
+|===
+
+`@page :first`, `@page :blank` and `name:pseudo` selectors are diagnosed as
+unsupported (Arrolio has default, odd and even page templates only).
+
+=== Margin boxes
+
+`@top-left`, `@top-center`, `@top-right`, `@bottom-left`, `@bottom-center`,
+`@bottom-right` compile to the `header_footer` block plus one
+`page_sequences` entry (role `body`):
+
+[cols="1,2"]
+|===
+| CSS | Arrolio
+| `content: string(docidentifier)` | header/footer `{{docidentifier}}`
+| `content: counter(page)` | `%d` (current page number)
+| `content: "Page " counter(page)` | quoted literals concatenated: `Page %d`
+| top-right / bottom-center / ... | `header_align` / `footer_align` (left, center, right)
+| `font-family`, `font-size` | `header_footer` `font_name` / `font_size`
+| `height: 18mm` | `region_extents.before` (top box) / `region_extents.after` (bottom box)
+| `border-bottom: 0.5pt solid black` | `header_footer` `rule_width: 0.5`
+|===
+
+Arrolio has one header line and one footer line: a second top (or bottom)
+margin box, corner boxes, and side boxes (`@left-top`, ...) are diagnosed
+and ignored. `counter(pages)` is not supported (Arrolio page templates only
+resolve the current page number). Margin boxes on non-default `@page` rules
+(`:left`, `:right`, named pages) are diagnosed and ignored.
+
+The `header_footer` margin numbers are taken from the default page margins
+(`margin_top`, `margin_bottom`, `margin_lr` in millimetres, as Arrolio
+expects); `header_offset` and `footer_offset` use Arrolio's 4 mm default.
+
+=== Style rules
+
+Selectors map onto Arrolio style ids:
+
+[cols="1,2"]
+|===
+| Selector | Style id
+| `body`, `p` | `body`
+| `h1` .. `h6` | `heading_1` .. `heading_6`
+| `strong`, `b` / `em`, `i` | `strong` / `em`
+| `code` / `pre` / `a` | `monospace` / `preformatted` / `link`
+| `table`, `td`, `th`, `caption` | `table`, `table_cell`, `table_header_cell`, `figure_caption`
+| `.note_label`, `#cover_title` | `note_label`, `cover_title` (hyphens become underscores)
+| any other type selector | a style id of the same name (with a diagnostic)
+|===
+
+Declarations map onto `LayoutSpec` style attributes:
+
+[cols="1,2"]
+|===
+| CSS | style attribute
+| `font-family` | `font_name` (first family; generic families are diagnosed)
+| `font-size` | `font_size` (points)
+| `line-height` | `line_spacing` (unitless ratio or percentage)
+| `text-align`, `vertical-align` | `align`, `valign`
+| `color` | `fill_color` (hex, `rgb()`, or an arrolio palette name)
+| `margin*`, `padding*` (shorthands too) | `margin_*`, `padding_*` (points)
+| `letter-spacing`, `word-spacing` | `character_spacing`, `word_spacing` (points)
+| `break-before` / `page-break-before: page` | `page_break_before: true`
+| `break-after: page` | `page_break_after: true`
+| `break-after: avoid` | `keep_with_next: true`
+| `break-inside: avoid` | `keep_together: true`
+| `orphans`, `widows` | `orphans`, `widows`
+| `text-decoration: underline` | `underline: true`
+| `text-transform` | `text_transform`
+| `hyphens: auto` | `hyphenate: true`
+| `--loom-parent: body` | `parent: body` (Loom extension custom property)
+|===
+
+A stylesheet always compiles a `main` flow (`region: body`,
+`default_style_id: body`). `string-set` and `page: name` are diagnosed: the
+compiled `layout_spec.yml` carries no content flow mapping, so merge the
+emitted `page_sequences` into a flavor's `flow_rules.yml` and reference
+document metadata directly in margin boxes.
+
+== Diagnostics
+
+`Loom::Diagnostic` carries `severity` (`:error` for syntax errors,
+`:warning` for understood-but-dropped declarations), `code`, `message`,
+`line` and `selector`. Warning codes: `unsupported_declaration`,
+`unsupported_value`, `unsupported_selector`, `unsupported_at_rule`,
+`unsupported_margin_box`, `unsupported_page_selector`,
+`unknown_element_selector`, `conflicting_margin_boxes`, `asymmetric_margins`,
+`normal_line_height`, `ignored_important`.
+
+== Tests
+
+`spec/fixtures/sample.css` is the sample flavor written in the CSS subset.
+The compatibility specs (`spec/loom/arrolio_compat_spec.rb`) load the
+compiled YAML through the real `Arrolio::LayoutSpec::Loader`, compare every
+resolved style, page template, flow and the `header_footer` config with
+`arrolio-ruby/spec/fixtures/flavors/sample/layout_spec.yml`, and render the
+sample document byte-identically with the compiled layout spec.
+
+[source,sh]
+----
+# run under the sibling arrolio bundle (provides lutaml, rspec and arrolio)
+BUNDLE_GEMFILE=../arrolio/Gemfile bundle exec rspec
+----
+
+The specification that scoped this start is
+https://github.com/arrolio/design/issues/46[arrolio/design#46].
