@@ -27,14 +27,14 @@ module Loom
         map 'odd_page_template', to: :odd_page_template
         map 'even_page_template', to: :even_page_template
         map 'header_footer', to: :header_footer
-        map 'cover_logo', to: :cover_logo, omit_empty: true
-        map 'font_manifest', to: :font_manifest, omit_empty: true
-        map 'annotation_lanes', to: :annotation_lanes, omit_empty: true
-        map 'layers', to: :layers, omit_empty: true
+        map 'cover_logo', to: :cover_logo
+        map 'font_manifest', to: :font_manifest
+        map 'annotation_lanes', to: :annotation_lanes
+        map 'layers', to: :layers
         map 'styles', to: :styles
         map 'flows', to: :flows
         map 'first_page_template', to: :first_page_template
-        map 'page_selectors', to: :page_selectors, omit_empty: true
+        map 'page_selectors', to: :page_selectors
       end
     end
   end
