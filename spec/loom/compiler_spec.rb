@@ -303,7 +303,10 @@ RSpec.describe Loom::Compiler do
     end
 
     it 'compiles counter(pages) and element() tokens' do
-      result = described_class.compile('@page { @bottom-center { content: counter(page) " / " counter(pages); } @top-left { content: element(footer); } }')
+      result = described_class.compile(<<~CSS)
+        @page { @bottom-center { content: counter(page) " / " counter(pages); }
+                @top-left { content: element(footer); } }
+      CSS
 
       expect(codes(result)).to eq([])
       expect(result.flow_rules.page_sequences.first.footer).to eq('%d / %p')
@@ -404,7 +407,7 @@ RSpec.describe Loom::Compiler do
       expect(codes(result)).to include(:unsupported_media, :unsupported_supports)
     end
 
-    it 'compiles expanded typography and logical style properties' do
+    it 'compiles expanded typography and logical style properties' do # rubocop:disable RSpec/ExampleLength
       result = compile(<<~CSS)
         .mixed {
           writing-mode: vertical-rl;
@@ -445,7 +448,10 @@ RSpec.describe Loom::Compiler do
     end
 
     it 'compiles page writing-mode and columns' do
-      result = compile('@page { writing-mode: vertical-rl; column-count: 2; column-gap: 12pt; column-rule: 0.5pt dashed red; }')
+      result = compile(<<~CSS)
+        @page { writing-mode: vertical-rl; column-count: 2; column-gap: 12pt;
+                column-rule: 0.5pt dashed red; }
+      CSS
       expect(codes(result)).to eq([])
       template = result.layout_spec.page_templates['body']
       expect(template['writing_mode']).to eq('tb_rl')
@@ -459,7 +465,7 @@ RSpec.describe Loom::Compiler do
     it 'builds a LayoutSpec document for vertical, layers and annotation lanes' do
       document = described_class.build do |author|
         author.page_template(:body, page_size: 'A4', writing_mode: 'tb_rl',
-                                     furniture: { 'fish_tail' => { 'position' => 'both' } })
+                                    furniture: { 'fish_tail' => { 'position' => 'both' } })
         author.annotation_lane(:pron, lane: 'over', size_ratio: 0.5, gap: 2)
         author.layer(id: 'notes', name: 'Notes', default: false)
         author.cover_logo(width_mm: 35.0)

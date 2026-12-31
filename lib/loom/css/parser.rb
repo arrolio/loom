@@ -47,6 +47,27 @@ module Loom
                        diagnostics: @diagnostics.freeze)
       end
 
+      SUPPORTED_PROPERTIES = [
+        'font-family', 'font-size', 'font-weight', 'font-style', 'color',
+        'background-color', 'text-align', 'text-indent', 'text-decoration',
+        'text-transform', 'letter-spacing', 'word-spacing', 'margin',
+        'padding', 'margin-top', 'margin-right', 'margin-bottom',
+        'margin-left', 'margin-inline', 'margin-block',
+        'margin-inline-start', 'margin-inline-end', 'margin-block-start',
+        'margin-block-end', 'padding-top', 'padding-right', 'padding-bottom',
+        'padding-left', 'padding-inline', 'padding-block', 'line-height',
+        'break-before', 'break-after', 'break-inside', 'orphans', 'widows',
+        'hyphens', 'writing-mode', 'text-orientation', 'text-combine-upright',
+        'float', 'position', 'ruby-position', 'ruby-align', 'text-emphasis',
+        'column-count', 'columns', 'column-gap', 'column-rule', 'display'
+      ].freeze
+
+      SUPPORTED_DISPLAY_VALUES = [
+        'block', 'inline', 'inline-block', 'list-item', 'table',
+        'table-row', 'table-cell', 'table-row-group', 'table-header-group',
+        'table-footer-group', 'none'
+      ].freeze
+
       private
 
       def parse_at_rule
@@ -70,21 +91,6 @@ module Loom
           nil
         end
       end
-
-      SUPPORTED_PROPERTIES = [
-        'font-family', 'font-size', 'font-weight', 'font-style', 'color',
-        'background-color', 'text-align', 'text-indent', 'text-decoration',
-        'text-transform', 'letter-spacing', 'word-spacing', 'margin',
-        'padding', 'margin-top', 'margin-right', 'margin-bottom',
-        'margin-left', 'margin-inline', 'margin-block',
-        'margin-inline-start', 'margin-inline-end', 'margin-block-start',
-        'margin-block-end', 'padding-top', 'padding-right', 'padding-bottom',
-        'padding-left', 'padding-inline', 'padding-block', 'line-height',
-        'break-before', 'break-after', 'break-inside', 'orphans', 'widows',
-        'hyphens', 'writing-mode', 'text-orientation', 'text-combine-upright',
-        'float', 'position', 'ruby-position', 'ruby-align', 'text-emphasis',
-        'column-count', 'columns', 'column-gap', 'column-rule', 'display'
-      ].freeze
 
       def parse_font_face(line)
         read_until_any(['{', '}'])
@@ -139,12 +145,6 @@ module Loom
                   "unsupported @supports condition #{prelude}; block ignored", line: line)
         end
       end
-
-      SUPPORTED_DISPLAY_VALUES = [
-        'block', 'inline', 'inline-block', 'list-item', 'table',
-        'table-row', 'table-cell', 'table-row-group', 'table-header-group',
-        'table-footer-group', 'none'
-      ].freeze
 
       def supports_match?(prelude)
         match = prelude.strip.match(/\A\(\s*([a-z-]+)\s*:\s*([^)]+)\)\z/i)

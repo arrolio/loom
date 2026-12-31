@@ -6,10 +6,12 @@ module Loom
   # config) plus FlowRulesDocument page sequences from the default
   # @page's margin boxes. Every construct outside the supported subset
   # becomes a Loom::Diagnostic instead of silently disappearing.
+  # rubocop:disable-next Metrics/ClassLength
   class Compiler
     DEFAULT_TEMPLATE = 'body'
     DEFAULT_FLOW = 'main'
     DEFAULT_STYLE_ID = 'body'
+    ITALIC_STYLE_NAMES = ['italic', 'oblique'].freeze
 
     MM_TO_PT = 2.83464567
     CM_TO_PT = 28.3464567
@@ -156,6 +158,7 @@ module Loom
       name.tr('-', '_')
     end
 
+    # rubocop:disable-next Metrics/CyclomaticComplexity
     def apply_style_declaration(attrs, declaration, selector)
       property = declaration.property
       value = declaration.value
@@ -499,17 +502,22 @@ module Loom
           template_props[base_name] = copy_page_props(default_props)
         end
         warn_on_ignored_margin_boxes(section, name, pseudo)
-        parent_props = base_name && template_props[base_name] ? copy_page_props(template_props[base_name]) : copy_page_props(default_props)
+        parent_props = if base_name && template_props[base_name]
+                         copy_page_props(template_props[base_name])
+                       else
+                         copy_page_props(default_props)
+                       end
         fold_page_declarations(parent_props, section[:declarations],
                                "@page #{[name, pseudo].compact.join(':')}")
         templates[template_name] = build_page_template(parent_props)
         template_props[template_name] = parent_props
         register_page_selector(template_name, name, pseudo, page_selectors)
-        if pseudo.to_s == 'left'
+        case pseudo.to_s
+        when 'left'
           even_template = template_name
-        elsif pseudo.to_s == 'right'
+        when 'right'
           odd_template = template_name
-        elsif pseudo.to_s == 'first'
+        when 'first'
           first_template = template_name
         end
       end
@@ -525,9 +533,7 @@ module Loom
 
     def page_template_identity(name, pseudo)
       pseudo_s = pseudo.to_s
-      if name && pseudo
-        return ["#{name}_#{page_pseudo_key(pseudo_s)}", name]
-      end
+      return ["#{name}_#{page_pseudo_key(pseudo_s)}", name] if name && pseudo
       return [name, nil] if name && pseudo.nil?
       return ['left', nil] if pseudo_s == 'left'
       return ['right', nil] if pseudo_s == 'right'
@@ -1040,7 +1046,7 @@ module Loom
           weight_bold = ['bold', '700', '800', '900'].include?(declaration.value.strip.downcase)
         when 'font-style'
           info['style'] = declaration.value.strip.downcase
-          style_italic = ['italic', 'oblique'].include?(info['style'])
+          style_italic = ITALIC_STYLE_NAMES.include?(info['style'])
         when 'font-display'
           info['display'] = declaration.value.strip.downcase
         when 'font-stretch'
