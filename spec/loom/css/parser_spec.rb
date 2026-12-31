@@ -59,11 +59,11 @@ RSpec.describe Loom::Css::Parser do
   end
 
   it 'reports an unsupported at-rule and skips its balanced block' do
-    sheet = parse('@media print { .body { color: red; } } .em { font-family: Helvetica-Oblique; }')
+    sheet = parse('@keyframes fade { from { opacity: 0; } to { opacity: 1; } } .em { font-family: Helvetica-Oblique; }')
 
     expect(sheet.rules.map(&:selector)).to eq(['.em'])
     expect(sheet.diagnostics.map(&:code)).to eq([:unsupported_at_rule])
-    expect(sheet.diagnostics.first.message).to include('@media')
+    expect(sheet.diagnostics.first.message).to include('@keyframes')
   end
 
   it 'strips comments between declarations and inside values' do

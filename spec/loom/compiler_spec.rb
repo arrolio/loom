@@ -210,7 +210,7 @@ RSpec.describe Loom::Compiler do
     end
 
     it 'diagnoses unsupported declarations with the selector and line' do
-      result = compile(".body {\n  font-weight: bold;\n  string-set: chapter content();\n  page: cover;\n}")
+      result = compile(".body {\n  text-shadow: 0 0 1px black;\n  string-set: chapter content();\n  page: cover;\n}")
 
       expect(codes(result)).to eq([:unsupported_declaration, :unsupported_declaration, :unsupported_declaration])
       expect(result.diagnostics.map(&:line)).to eq([2, 3, 4])
