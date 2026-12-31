@@ -81,11 +81,15 @@ RSpec.describe Loom::Compiler do
       expect(spec.page_templates.dig('left', 'margins', 'right')).to eq('30mm')
     end
 
-    it 'diagnoses @page :first and @page :blank as unsupported page selectors' do
-      result = compile('@page :first { margin-top: 40mm; } @page :blank { margin-top: 0; }')
+    it 'compiles @page :first and @page :blank into dedicated templates' do
+      result = compile('@page { margin: 20mm; } @page :first { margin-top: 40mm; } @page :blank { margin-top: 0; }')
 
-      expect(codes(result)).to eq([:unsupported_page_selector, :unsupported_page_selector])
-      expect(result.layout_spec.page_templates.keys).to eq(['body'])
+      spec = result.layout_spec
+      expect(spec.first_page_template).to eq('first')
+      expect(spec.page_templates.dig('first', 'margins', 'top')).to eq('40mm')
+      expect(spec.page_templates.dig('blank', 'margins', 'top')).to eq('0')
+      expect(spec.page_templates.dig('blank', 'margins', 'bottom')).to eq('20mm')
+      expect(spec.page_selectors.map { |entry| entry['pseudo'] }).to include('first', 'blank')
     end
 
     it 'compiles a named page rule to a template inheriting the default page declarations' do
@@ -96,10 +100,22 @@ RSpec.describe Loom::Compiler do
       expect(cover['margins']['top']).to eq('40mm')
     end
 
-    it 'diagnoses a named+pseudo page selector' do
-      result = compile('@page cover:left { margin: 10mm; }')
+    it 'compiles a named+pseudo page selector into a combined template' do
+      result = compile('@page { margin: 20mm; } @page cover:first { margin: 10mm; }')
 
-      expect(codes(result)).to eq([:unsupported_page_selector])
+      spec = result.layout_spec
+      expect(spec.page_templates.dig('cover_first', 'margins', 'top')).to eq('10mm')
+      expect(spec.page_templates.key?('cover')).to be(true)
+      expect(spec.page_selectors.first).to include('name' => 'cover', 'pseudo' => 'first',
+                                                   'template' => 'cover_first')
+      expect(codes(result)).to eq([])
+    end
+
+    it 'compiles @page :nth() selectors into keyed templates' do
+      result = compile('@page :nth(2n+1) { margin-bottom: 15mm; }')
+
+      expect(result.layout_spec.page_templates.dig('nth_2n_1', 'margins', 'bottom')).to eq('15mm')
+      expect(result.layout_spec.page_selectors.first['pseudo']).to eq('nth(2n+1)')
     end
 
     it 'warns about declarations it cannot express in @page' do
@@ -286,10 +302,12 @@ RSpec.describe Loom::Compiler do
       expect(result.flow_rules.page_sequences.first.footer).to eq('Page %d of ')
     end
 
-    it 'diagnoses counter(pages)' do
-      result = described_class.compile('@page { @bottom-center { content: counter(page) " / " counter(pages); } }')
+    it 'compiles counter(pages) and element() tokens' do
+      result = described_class.compile('@page { @bottom-center { content: counter(page) " / " counter(pages); } @top-left { content: element(footer); } }')
 
-      expect(codes(result)).to include(:unsupported_value)
+      expect(codes(result)).to eq([])
+      expect(result.flow_rules.page_sequences.first.footer).to eq('%d / %p')
+      expect(result.flow_rules.page_sequences.first.header).to eq('{{element:footer}}')
     end
 
     it 'diagnoses a corner margin box and keeps the supported box' do
@@ -304,7 +322,7 @@ RSpec.describe Loom::Compiler do
       expect(result.flow_rules.page_sequences.first.header).to eq('{{docidentifier}}')
     end
 
-    it 'warns when a second top margin box is ignored' do
+    it 'combines multiple top margin boxes into a running header template' do
       result = described_class.compile(<<~CSS)
         @page {
           @top-left { content: string(docidentifier); }
@@ -312,9 +330,9 @@ RSpec.describe Loom::Compiler do
         }
       CSS
 
-      expect(codes(result)).to eq([:unsupported_margin_box])
-      expect(result.flow_rules.page_sequences.first.header).to eq('{{docidentifier}}')
-      expect(result.flow_rules.page_sequences.first.header_align).to eq('left')
+      expect(codes(result)).to eq([])
+      expect(result.layout_spec.header_footer.header_template).to eq('{{docidentifier}} %d')
+      expect(result.flow_rules.page_sequences.first.header).to eq('{{docidentifier}} %d')
     end
 
     it 'warns when the two boxes disagree on the font' do
@@ -344,6 +362,114 @@ RSpec.describe Loom::Compiler do
 
       expect(result.flow_rules).to be_nil
       expect(result.layout_spec.header_footer).to be_nil
+    end
+  end
+
+  describe 'SOTA CSS Paged Media coverage' do
+    it 'parses @font-face descriptors into the font manifest' do
+      result = compile(<<~CSS)
+        @font-face {
+          font-family: "Y";
+          src: url("y.woff2") format("woff2");
+          font-weight: 700;
+          font-style: italic;
+          font-display: swap;
+          font-stretch: condensed;
+          font-feature-settings: "liga" 1;
+          unicode-range: U+0000-00FF;
+        }
+      CSS
+      expect(codes(result)).to eq([])
+      manifest = result.layout_spec.font_manifest
+      expect(manifest['families']).to eq('Y' => { 'bold_italic' => 'y.woff2' })
+      expect(manifest['faces'].first).to include(
+        'family' => 'Y', 'variant' => 'bold_italic', 'src' => 'y.woff2',
+        'weight' => '700', 'style' => 'italic', 'display' => 'swap',
+        'stretch' => 'condensed', 'feature_settings' => '"liga" 1',
+        'unicode_range' => 'U+0000-00FF'
+      )
+    end
+
+    it 'unwraps @media print and evaluates @supports conditions' do
+      result = compile(<<~CSS)
+        @media print { .supported { color: #123456; } }
+        @media screen { .screen { color: red; } }
+        @supports (color: red) { .ok { color: #123456; } }
+        @supports (display: grid) { .grid { color: #abcdef; } }
+      CSS
+      expect(result.layout_spec.styles.dig('supported', 'fill_color')).to eq('#123456')
+      expect(result.layout_spec.styles.key?('screen')).to be(false)
+      expect(result.layout_spec.styles.dig('ok', 'fill_color')).to eq('#123456')
+      expect(result.layout_spec.styles.key?('grid')).to be(false)
+      expect(codes(result)).to include(:unsupported_media, :unsupported_supports)
+    end
+
+    it 'compiles expanded typography and logical style properties' do
+      result = compile(<<~CSS)
+        .mixed {
+          writing-mode: vertical-rl;
+          text-orientation: upright;
+          text-combine-upright: digits 2;
+          font-weight: bold;
+          font-style: italic;
+          background-color: #eeeeee;
+          border: 1pt solid black;
+          text-decoration: line-through;
+          float: footnote;
+          position: running(header);
+          ruby-position: over;
+          ruby-align: center;
+          text-emphasis: dot red;
+          margin-inline-start: 10pt;
+          margin-inline-end: 4pt;
+          padding-block-start: 2pt;
+          padding-block-end: 3pt;
+          margin-inline: 5pt 9pt;
+          padding-block: 2pt;
+          display: table;
+        }
+      CSS
+      expect(codes(result)).to eq([])
+      style = result.layout_spec.styles['mixed']
+      expect(style).to include(
+        'writing_mode' => 'tb_rl', 'text_orientation' => 'upright',
+        'text_combine_upright' => 'digits 2', 'font_weight' => 'bold',
+        'font_style' => 'italic', 'background_color' => '#eeeeee',
+        'border' => '1pt solid black', 'text_decoration' => 'line-through',
+        'float' => 'footnote', 'position' => 'running(header)',
+        'ruby_position' => 'over', 'ruby_align' => 'center',
+        'text_emphasis' => 'dot red', 'margin_inline_start' => 5.0,
+        'margin_inline_end' => 9.0, 'padding_block_start' => 2.0,
+        'padding_block_end' => 2.0
+      )
+    end
+
+    it 'compiles page writing-mode and columns' do
+      result = compile('@page { writing-mode: vertical-rl; column-count: 2; column-gap: 12pt; column-rule: 0.5pt dashed red; }')
+      expect(codes(result)).to eq([])
+      template = result.layout_spec.page_templates['body']
+      expect(template['writing_mode']).to eq('tb_rl')
+      expect(template['columns']).to include('count' => 2, 'gap' => 12.0)
+      expect(template['columns']['rule']).to include('width' => 0.5, 'style' => 'dashed',
+                                                     'color' => 'red')
+    end
+  end
+
+  describe Loom::Author do
+    it 'builds a LayoutSpec document for vertical, layers and annotation lanes' do
+      document = described_class.build do |author|
+        author.page_template(:body, page_size: 'A4', writing_mode: 'tb_rl',
+                                     furniture: { 'fish_tail' => { 'position' => 'both' } })
+        author.annotation_lane(:pron, lane: 'over', size_ratio: 0.5, gap: 2)
+        author.layer(id: 'notes', name: 'Notes', default: false)
+        author.cover_logo(width_mm: 35.0)
+      end
+      yaml = document.to_yaml
+      data = YAML.safe_load(yaml)
+      expect(data['page_templates'].dig('body', 'writing_mode')).to eq('tb_rl')
+      expect(data['annotation_lanes']['pron']).to include('lane' => 'over', 'size_ratio' => 0.5)
+      expect(data['layers'].first).to include('id' => 'notes', 'default' => false)
+      expect(data['cover_logo']['width_mm']).to eq(35.0)
     end
   end
 end

@@ -23,11 +23,12 @@ module Loom
         @pos = 0
         @line = 1
         @diagnostics = []
+        @font_faces = []
       end
 
       def parse
-        rules = []
-        page_rules = []
+        @rules = []
+        @page_rules = []
 
         loop do
           skip_space_and_comments
@@ -35,13 +36,14 @@ module Loom
 
           if peek == '@'
             page_rule = parse_at_rule
-            page_rules << page_rule if page_rule
+            @page_rules << page_rule if page_rule
           else
-            rules.concat(parse_style_rule)
+            @rules.concat(parse_style_rule)
           end
         end
 
-        Stylesheet.new(rules: rules.freeze, page_rules: page_rules.freeze,
+        Stylesheet.new(rules: @rules.freeze, page_rules: @page_rules.freeze,
+                       font_faces: @font_faces.freeze,
                        diagnostics: @diagnostics.freeze)
       end
 
@@ -51,13 +53,146 @@ module Loom
         line = @line
         name = read_at_keyword
 
-        if name == 'page'
-          parse_page_rule(line)
+        case name
+        when 'page' then parse_page_rule(line)
+        when 'font-face'
+          parse_font_face(line)
+          nil
+        when 'media'
+          parse_media_rule(line)
+          nil
+        when 'supports'
+          parse_supports_rule(line)
+          nil
         else
           warning(:unsupported_at_rule, "@#{name} is not supported by the CSS subset", line: line)
           skip_at_rule_tail
           nil
         end
+      end
+
+      SUPPORTED_PROPERTIES = [
+        'font-family', 'font-size', 'font-weight', 'font-style', 'color',
+        'background-color', 'text-align', 'text-indent', 'text-decoration',
+        'text-transform', 'letter-spacing', 'word-spacing', 'margin',
+        'padding', 'margin-top', 'margin-right', 'margin-bottom',
+        'margin-left', 'margin-inline', 'margin-block',
+        'margin-inline-start', 'margin-inline-end', 'margin-block-start',
+        'margin-block-end', 'padding-top', 'padding-right', 'padding-bottom',
+        'padding-left', 'padding-inline', 'padding-block', 'line-height',
+        'break-before', 'break-after', 'break-inside', 'orphans', 'widows',
+        'hyphens', 'writing-mode', 'text-orientation', 'text-combine-upright',
+        'float', 'position', 'ruby-position', 'ruby-align', 'text-emphasis',
+        'column-count', 'columns', 'column-gap', 'column-rule', 'display'
+      ].freeze
+
+      def parse_font_face(line)
+        read_until_any(['{', '}'])
+        unless peek == '{'
+          error(:syntax_error, "expected '{' after @font-face", line: line)
+          advance if peek == '}'
+          return nil
+        end
+
+        advance
+        declarations = parse_declaration_block(line)
+        face = Css::FontFace.new(declarations: declarations.freeze, line: line)
+        @font_faces << face
+        face
+      end
+
+      def parse_media_rule(line)
+        prelude = read_until_any(['{', '}']).strip
+        unless peek == '{'
+          error(:syntax_error, "expected '{' after @media #{prelude}".rstrip, line: line)
+          advance if peek == '}'
+          return nil
+        end
+
+        body = read_balanced_block_body(line)
+        return nil unless body
+
+        media = prelude.downcase
+        if ['print', 'all'].include?(media)
+          merge_nested_stylesheet(Parser.parse(body))
+        else
+          warning(:unsupported_media,
+                  "@media #{prelude} is not print; block ignored", line: line)
+        end
+      end
+
+      def parse_supports_rule(line)
+        prelude = read_until_any(['{', '}']).strip
+        unless peek == '{'
+          error(:syntax_error, "expected '{' after @supports #{prelude}".rstrip, line: line)
+          advance if peek == '}'
+          return nil
+        end
+
+        body = read_balanced_block_body(line)
+        return nil unless body
+
+        if supports_match?(prelude)
+          merge_nested_stylesheet(Parser.parse(body))
+        else
+          warning(:unsupported_supports,
+                  "unsupported @supports condition #{prelude}; block ignored", line: line)
+        end
+      end
+
+      SUPPORTED_DISPLAY_VALUES = [
+        'block', 'inline', 'inline-block', 'list-item', 'table',
+        'table-row', 'table-cell', 'table-row-group', 'table-header-group',
+        'table-footer-group', 'none'
+      ].freeze
+
+      def supports_match?(prelude)
+        match = prelude.strip.match(/\A\(\s*([a-z-]+)\s*:\s*([^)]+)\)\z/i)
+        return false unless match
+
+        property = match[1].downcase
+        return false unless SUPPORTED_PROPERTIES.include?(property)
+        return SUPPORTED_DISPLAY_VALUES.include?(match[2].strip.downcase) if property == 'display'
+
+        true
+      end
+
+      def merge_nested_stylesheet(nested)
+        nested.rules.each { |rule| @rules << rule }
+        nested.page_rules.each { |rule| @page_rules << rule }
+        nested.font_faces.each { |face| @font_faces << face }
+        @diagnostics.concat(nested.diagnostics)
+      end
+
+      def read_balanced_block_body(start_line)
+        advance
+        depth = 1
+        text = +''
+        until eof?
+          char = peek
+          if ['"', "'"].include?(char)
+            text << read_string
+            next
+          elsif char == '{'
+            depth += 1
+            text << char
+            advance
+          elsif char == '}'
+            depth -= 1
+            advance
+            break if depth.zero?
+
+            text << char
+          else
+            text << char
+            advance
+          end
+        end
+        if depth.positive?
+          error(:syntax_error, 'unterminated block', line: start_line)
+          return nil
+        end
+        text
       end
 
       # Cursor sits right after the "@page" keyword. Reads the optional

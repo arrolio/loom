@@ -87,9 +87,12 @@ module Loom
         page_templates: pages[:templates].transform_values(&:to_yaml_hash),
         odd_page_template: pages[:odd_page_template],
         even_page_template: pages[:even_page_template],
+        first_page_template: pages[:first_page_template],
         header_footer: pages[:header_footer],
+        font_manifest: compile_font_manifest,
         styles: styles.transform_values(&:to_yaml_hash),
-        flows: default_flows.transform_values(&:to_yaml_hash)
+        flows: default_flows.transform_values(&:to_yaml_hash),
+        page_selectors: pages[:page_selectors]
       )
       flow_rules = build_flow_rules(pages[:sequences])
 
@@ -159,16 +162,25 @@ module Loom
       case property
       when 'font-family' then assign_font_family(attrs, declaration, selector)
       when 'font-size' then assign_length(attrs, :font_size, declaration, selector)
+      when 'font-weight' then assign_font_weight(attrs, declaration, selector)
+      when 'font-style' then assign_font_style(attrs, declaration, selector)
       when 'line-height' then assign_line_spacing(attrs, declaration, selector)
       when 'text-align' then assign_keyword(attrs, :align, ['left', 'center', 'right', 'justify'], declaration,
                                             selector)
       when 'vertical-align' then assign_keyword(attrs, :valign, ['top', 'middle', 'bottom'], declaration, selector)
       when 'color' then assign_color(attrs, declaration, selector)
+      when 'background-color' then assign_color(attrs, declaration, selector, key: :background_color)
+      when 'border' then attrs[:border] = declaration.value.strip unless declaration.value.strip.empty?
       when 'margin' then assign_box_shorthand(attrs, :margin, declaration, selector)
       when 'margin-top', 'margin-right', 'margin-bottom', 'margin-left',
-           'padding-top', 'padding-right', 'padding-bottom', 'padding-left'
+           'padding-top', 'padding-right', 'padding-bottom', 'padding-left',
+           'margin-inline-start', 'margin-inline-end', 'margin-block-start',
+           'margin-block-end', 'padding-inline-start', 'padding-inline-end',
+           'padding-block-start', 'padding-block-end'
         assign_length(attrs, property.tr('-', '_').to_sym, declaration, selector)
       when 'padding' then assign_box_shorthand(attrs, :padding, declaration, selector)
+      when 'margin-inline', 'margin-block', 'padding-inline', 'padding-block'
+        assign_logical_shorthand(attrs, property, declaration, selector)
       when 'letter-spacing' then assign_spacing(attrs, :character_spacing, declaration, selector)
       when 'word-spacing' then assign_spacing(attrs, :word_spacing, declaration, selector)
       when 'break-before', 'page-break-before' then apply_break_before(attrs, declaration, selector)
@@ -178,6 +190,23 @@ module Loom
       when 'text-decoration' then assign_text_decoration(attrs, declaration, selector)
       when 'text-transform' then assign_text_transform(attrs, declaration, selector)
       when 'hyphens' then assign_hyphens(attrs, declaration, selector)
+      when 'writing-mode' then assign_writing_mode(attrs, declaration, selector)
+      when 'text-orientation'
+        assign_keyword(attrs, :text_orientation, ['mixed', 'upright', 'sideways'],
+                       declaration, selector)
+      when 'text-combine-upright'
+        assign_text_combine_upright(attrs, declaration, selector)
+      when 'ruby-position'
+        assign_keyword(attrs, :ruby_position, ['over', 'under', 'inter-character', 'alternate'],
+                       declaration, selector)
+      when 'ruby-align'
+        assign_keyword(attrs, :ruby_align,
+                       ['start', 'center', 'space-between', 'space-around'],
+                       declaration, selector)
+      when 'text-emphasis' then attrs[:text_emphasis] = declaration.value.strip
+      when 'float' then assign_float(attrs, declaration, selector)
+      when 'position' then assign_position(attrs, declaration, selector)
+      when 'display' then assign_display(declaration, selector)
       when '--loom-parent' then assign_parent(attrs, declaration, selector)
       when 'string-set'
         warning(:unsupported_declaration,
@@ -221,14 +250,103 @@ module Loom
       attrs[key] = keyword
     end
 
-    def assign_color(attrs, declaration, selector)
+    def assign_color(attrs, declaration, selector, key: :fill_color)
       value = declaration.value.strip
       unless COLOR_PATTERN.match?(value) || COLOR_NAMES.include?(value.downcase)
         unsupported_value(declaration, selector,
                           "color #{value.inspect} is not a hex, rgb() or arrolio palette name")
         return
       end
-      attrs[:fill_color] = value
+      attrs[key] = value
+    end
+
+    def assign_font_weight(attrs, declaration, selector)
+      value = declaration.value.strip.downcase
+      allowed = ['normal', 'bold', 'bolder', 'lighter', '100', '200', '300', '400',
+                 '500', '600', '700', '800', '900']
+      unless allowed.include?(value)
+        unsupported_value(declaration, selector, 'expected a CSS font-weight keyword or 100-900')
+        return
+      end
+      attrs[:font_weight] = value
+    end
+
+    def assign_font_style(attrs, declaration, selector)
+      assign_keyword(attrs, :font_style, ['normal', 'italic', 'oblique'], declaration, selector)
+    end
+
+    def assign_writing_mode(attrs, declaration, selector)
+      value = declaration.value.strip.downcase
+      modes = {
+        'horizontal-tb' => 'lr_tb', 'vertical-rl' => 'tb_rl',
+        'vertical-lr' => 'tb_lr', 'lr-tb' => 'lr_tb', 'rl-tb' => 'rl_tb',
+        'tb-rl' => 'tb_rl', 'tb-lr' => 'tb_lr'
+      }
+      unless modes.key?(value)
+        unsupported_value(declaration, selector, 'expected horizontal-tb, vertical-rl or vertical-lr')
+        return
+      end
+      attrs[:writing_mode] = modes[value]
+    end
+
+    def assign_text_combine_upright(attrs, declaration, selector)
+      value = declaration.value.strip.downcase
+      if value == 'none'
+        attrs[:text_combine_upright] = nil
+      elsif value == 'all' || value.match?(/\Adigits(?: [1-4])?\z/)
+        attrs[:text_combine_upright] = value
+      else
+        unsupported_value(declaration, selector, 'expected none, all or digits [1-4]')
+      end
+    end
+
+    def assign_float(attrs, declaration, selector)
+      value = declaration.value.strip.downcase
+      allowed = ['none', 'left', 'right', 'footnote', 'page-top', 'page-bottom',
+                 'page-left', 'page-right']
+      unless allowed.include?(value)
+        unsupported_value(declaration, selector, "expected one of #{allowed.join(', ')}")
+        return
+      end
+      attrs[:float] = value
+    end
+
+    def assign_position(attrs, declaration, selector)
+      value = declaration.value.strip
+      if value.match?(/\Arunning\(\s*[A-Za-z_][A-Za-z0-9_-]*\s*\)\z/i) ||
+         ['static', 'relative', 'absolute', 'fixed'].include?(value.downcase)
+        attrs[:position] = value
+      else
+        unsupported_value(declaration, selector,
+                          'expected static, relative, absolute, fixed or running(name)')
+      end
+    end
+
+    def assign_display(declaration, selector)
+      value = declaration.value.strip.downcase
+      allowed = ['block', 'inline', 'inline-block', 'list-item', 'table', 'table-row',
+                 'table-cell', 'table-row-group', 'table-header-group',
+                 'table-footer-group', 'none']
+      return if allowed.include?(value)
+
+      unsupported_value(declaration, selector, "display #{value.inspect} is not supported")
+    end
+
+    def assign_logical_shorthand(attrs, property, declaration, selector)
+      tokens = declaration.value.strip.split(/\s+/)
+      unless (1..2).cover?(tokens.size)
+        unsupported_value(declaration, selector, 'expected 1-2 lengths')
+        return
+      end
+      lengths = tokens.map { |token| length_to_points(token, declaration, selector) }
+      return if lengths.any?(&:nil?)
+
+      axis = property.split('-').last
+      start_key = :"#{property.tr('-', '_')}_start"
+      end_key = :"#{property.tr('-', '_')}_end"
+      attrs[start_key] = lengths[0]
+      attrs[end_key] = lengths[1] || lengths[0]
+      axis
     end
 
     def assign_box_shorthand(attrs, prefix, declaration, selector)
@@ -307,10 +425,19 @@ module Loom
     end
 
     def assign_text_decoration(attrs, declaration, selector)
-      case declaration.value.strip.downcase
+      value = declaration.value.strip.downcase
+      case value
       when 'underline' then attrs[:underline] = true
-      when 'none' then attrs[:underline] = false
-      else unsupported_value(declaration, selector, 'only underline and none are supported')
+      when 'none'
+        attrs[:underline] = false
+        attrs[:text_decoration] = nil
+      when 'line-through'
+        attrs[:text_decoration] = 'line-through'
+      when 'overline'
+        attrs[:text_decoration] = 'overline'
+      else
+        unsupported_value(declaration, selector,
+                          'expected underline, line-through, overline or none')
       end
     end
 
@@ -353,26 +480,37 @@ module Loom
       apply_margin_box_extents(default_props, margin_boxes)
 
       templates = { DEFAULT_TEMPLATE => build_page_template(default_props) }
+      template_props = { DEFAULT_TEMPLATE => default_props }
       odd_template = nil
       even_template = nil
+      first_template = nil
+      page_selectors = []
 
       sections.each do |(name, pseudo), section|
-        template_name = pseudo ? pseudo.to_s : name
-        if templates.key?(template_name)
+        template_name, base_name = page_template_identity(name, pseudo)
+        unless template_name
           warning(:unsupported_page_selector,
-                  "@page #{[name, pseudo].compact.join(':')} collides with template #{template_name.inspect}; ignored",
+                  "@page #{[name, pseudo].compact.join(':')} is not supported",
                   line: section[:line])
           next
         end
+        if base_name && !templates.key?(base_name)
+          templates[base_name] = build_page_template(copy_page_props(default_props))
+          template_props[base_name] = copy_page_props(default_props)
+        end
         warn_on_ignored_margin_boxes(section, name, pseudo)
-
-        props = copy_page_props(default_props)
-        fold_page_declarations(props, section[:declarations], "@page #{[name, pseudo].compact.join(':')}")
-        templates[template_name] = build_page_template(props)
-        if pseudo == :left
+        parent_props = base_name && template_props[base_name] ? copy_page_props(template_props[base_name]) : copy_page_props(default_props)
+        fold_page_declarations(parent_props, section[:declarations],
+                               "@page #{[name, pseudo].compact.join(':')}")
+        templates[template_name] = build_page_template(parent_props)
+        template_props[template_name] = parent_props
+        register_page_selector(template_name, name, pseudo, page_selectors)
+        if pseudo.to_s == 'left'
           even_template = template_name
-        elsif pseudo == :right
+        elsif pseudo.to_s == 'right'
           odd_template = template_name
+        elsif pseudo.to_s == 'first'
+          first_template = template_name
         end
       end
 
@@ -380,8 +518,39 @@ module Loom
 
       {
         templates: templates, odd_page_template: odd_template, even_page_template: even_template,
-        header_footer: header_footer, sequences: sequences
+        first_page_template: first_template, header_footer: header_footer,
+        sequences: sequences, page_selectors: page_selectors
       }
+    end
+
+    def page_template_identity(name, pseudo)
+      pseudo_s = pseudo.to_s
+      if name && pseudo
+        return ["#{name}_#{page_pseudo_key(pseudo_s)}", name]
+      end
+      return [name, nil] if name && pseudo.nil?
+      return ['left', nil] if pseudo_s == 'left'
+      return ['right', nil] if pseudo_s == 'right'
+      return ['first', nil] if pseudo_s == 'first'
+      return ['blank', nil] if pseudo_s == 'blank'
+      return ["nth_#{page_pseudo_key(pseudo_s)}", nil] if pseudo_s.match?(/\Anth\([^)]+\)\z/i)
+
+      [nil, nil]
+    end
+
+    def page_pseudo_key(pseudo)
+      pseudo.gsub(/[^a-z0-9]+/i, '_').gsub(/\A_+|_+\z/, '').downcase
+    end
+
+    def register_page_selector(template_name, name, pseudo, selectors)
+      return if name.nil? && pseudo.nil?
+
+      selector = ['@page', name, pseudo].compact.join(':')
+      selector = "@page :#{pseudo}" if name.nil? && pseudo
+      selectors << {
+        'selector' => selector, 'template' => template_name,
+        'name' => name&.to_s, 'pseudo' => pseudo&.to_s
+      }.compact
     end
 
     def collect_page_sections
@@ -398,22 +567,20 @@ module Loom
     end
 
     def classify_page_rule(rule)
-      if rule.name && rule.pseudo
+      pseudo = rule.pseudo.to_s
+      valid = pseudo.empty? || ['left', 'right', 'first', 'blank'].include?(pseudo) ||
+              pseudo.match?(/\Anth\([^)]+\)\z/i)
+      unless valid
         warning(:unsupported_page_selector,
-                "@page #{rule.name}:#{rule.pseudo} is not supported; named page rules take no pseudo-class",
-                line: rule.line, selector: "@page #{rule.name}:#{rule.pseudo}")
-        nil
-      elsif rule.pseudo && ![:left, :right].include?(rule.pseudo)
-        warning(:unsupported_page_selector,
-                "@page :#{rule.pseudo} is not supported; Arrolio has default, :left and :right page templates only",
-                line: rule.line, selector: "@page :#{rule.pseudo}")
-        nil
-      else
-        [rule.name, rule.pseudo]
+                "@page :#{pseudo} is not supported; use :left, :right, :first, :blank or :nth()",
+                line: rule.line, selector: "@page :#{pseudo}")
+        return nil
       end
+      [rule.name, rule.pseudo]
     end
 
     def warn_on_ignored_margin_boxes(section, name, pseudo)
+      return if name.nil? && pseudo.nil?
       return if section[:margin_boxes].empty?
 
       label = [name, pseudo].compact.join(':')
@@ -424,11 +591,15 @@ module Loom
     end
 
     def new_page_props
-      { page_size: nil, margins: {}, region_extents: {} }
+      { page_size: nil, margins: {}, region_extents: {}, writing_mode: nil,
+        columns: nil }
     end
 
     def copy_page_props(props)
-      { page_size: props[:page_size], margins: props[:margins].dup, region_extents: props[:region_extents].dup }
+      { page_size: props[:page_size], margins: props[:margins].dup,
+        region_extents: props[:region_extents].dup,
+        writing_mode: props[:writing_mode],
+        columns: props[:columns]&.transform_values { |value| value.is_a?(Hash) ? value.dup : value } }
     end
 
     def fold_page_declarations(props, declarations, selector)
@@ -445,10 +616,73 @@ module Loom
       when 'margin-top', 'margin-right', 'margin-bottom', 'margin-left'
         length = margin_length(declaration.value, declaration, selector)
         props[:margins][declaration.property.split('-').last.to_sym] = length if length
+      when 'writing-mode'
+        mode = page_writing_mode(declaration, selector)
+        props[:writing_mode] = mode if mode
+      when 'column-count', 'columns', 'column-gap', 'column-rule'
+        apply_page_column_declaration(props, declaration, selector)
       else
         warning(:unsupported_declaration, "#{declaration.property} is not supported in #{selector}",
                 line: declaration.line, selector: selector)
       end
+    end
+
+    def page_writing_mode(declaration, selector)
+      value = declaration.value.strip.downcase
+      modes = {
+        'horizontal-tb' => 'lr_tb', 'vertical-rl' => 'tb_rl',
+        'vertical-lr' => 'tb_lr', 'lr-tb' => 'lr_tb', 'rl-tb' => 'rl_tb',
+        'tb-rl' => 'tb_rl', 'tb-lr' => 'tb_lr'
+      }
+      return modes[value] if modes.key?(value)
+
+      unsupported_value(declaration, selector, 'expected horizontal-tb, vertical-rl or vertical-lr')
+      nil
+    end
+
+    def apply_page_column_declaration(props, declaration, selector)
+      columns = (props[:columns] ||= { 'count' => 1, 'gap' => 0.0 })
+      case declaration.property
+      when 'column-count'
+        value = declaration.value.strip
+        unless value.match?(/\A[1-9]\d*\z/)
+          unsupported_value(declaration, selector, 'expected a positive integer')
+          return
+        end
+        columns['count'] = value.to_i
+      when 'columns'
+        value = declaration.value.strip
+        if (match = value.match(/\A([1-9]\d*)\z/))
+          columns['count'] = match[1].to_i
+        else
+          unsupported_value(declaration, selector, 'expected a column count')
+        end
+      when 'column-gap'
+        length = length_to_points(declaration.value, declaration, selector)
+        columns['gap'] = length unless length.nil?
+      when 'column-rule'
+        rule = parse_column_rule(declaration, selector)
+        columns['rule'] = rule if rule
+      end
+    end
+
+    def parse_column_rule(declaration, selector)
+      tokens = declaration.value.strip.split(/\s+/)
+      rule = { 'width' => 0.5, 'style' => 'solid', 'color' => 'black' }
+      tokens.each do |token|
+        down = token.downcase
+        if ['solid', 'dashed', 'dotted', 'double'].include?(down)
+          rule['style'] = down
+        elsif COLOR_PATTERN.match?(token) || COLOR_NAMES.include?(down)
+          rule['color'] = token
+        elsif (length = parse_length(token))
+          rule['width'] = length
+        else
+          unsupported_value(declaration, selector, "column-rule token #{token.inspect} is unsupported")
+          return nil
+        end
+      end
+      rule
     end
 
     def margin_shorthand(declaration, selector)
@@ -521,7 +755,8 @@ module Loom
       Models::PageTemplate.new(
         page_size: props[:page_size],
         margins: build_margins_model(props[:margins]),
-        region_extents: build_region_extents_model(props[:region_extents])
+        region_extents: build_region_extents_model(props[:region_extents]),
+        writing_mode: props[:writing_mode], columns: props[:columns]
       )
     end
 
@@ -542,31 +777,21 @@ module Loom
     # --- margin boxes ---------------------------------------------------
 
     def compile_margin_boxes(boxes)
-      top = nil
-      bottom = nil
+      top = []
+      bottom = []
       boxes.each do |box|
         selector = "@#{box.name}"
         unless SUPPORTED_MARGIN_BOXES.include?(box.name)
           warning(:unsupported_margin_box,
-                  "#{selector} is not supported; Arrolio draws one header and one footer line",
+                  "#{selector} is not supported; Arrolio supports top/bottom margin boxes",
                   line: box.line, selector: selector)
           next
         end
-
+        compiled = compile_margin_box(box)
         if box.name.start_with?('top-')
-          if top
-            warning(:unsupported_margin_box, "only one top margin box is supported; #{selector} ignored",
-                    line: box.line, selector: selector)
-            next
-          end
-          top = compile_margin_box(box)
+          top << compiled
         else
-          if bottom
-            warning(:unsupported_margin_box, "only one bottom margin box is supported; #{selector} ignored",
-                    line: box.line, selector: selector)
-            next
-          end
-          bottom = compile_margin_box(box)
+          bottom << compiled
         end
       end
       { top: top, bottom: bottom }
@@ -680,20 +905,33 @@ module Loom
     end
 
     def apply_margin_box_extents(props, margin_boxes)
-      before = margin_boxes[:top]&.dig(:height)
-      after = margin_boxes[:bottom]&.dig(:height)
+      before = Array(margin_boxes[:top]).filter_map { |box| box[:height] }.first
+      after = Array(margin_boxes[:bottom]).filter_map { |box| box[:height] }.first
       props[:region_extents][:before] = before if before
       props[:region_extents][:after] = after if after
     end
 
     def build_header_footer(margin_boxes, default_props)
-      top = margin_boxes[:top]
-      bottom = margin_boxes[:bottom]
+      top_boxes = Array(margin_boxes[:top])
+      bottom_boxes = Array(margin_boxes[:bottom])
+      top = top_boxes.first
+      bottom = bottom_boxes.first
       return [nil, nil] unless top || bottom
       return [nil, nil] if [top&.dig(:text), bottom&.dig(:text)].compact.all?(&:empty?)
 
       warn_on_conflicting_box_styles(top, bottom)
-
+      multi_box = top_boxes.length > 1 || bottom_boxes.length > 1
+      header_template = multi_box ? compose_margin_box_text(top_boxes) : nil
+      footer_template = multi_box ? compose_margin_box_text(bottom_boxes) : nil
+      boxes = {}
+      if multi_box
+        { 'left' => 'left', 'center' => 'center', 'right' => 'right' }.each do |align, key|
+          top_box = top_boxes.find { |box| box[:align] == align }
+          bottom_box = bottom_boxes.find { |box| box[:align] == align }
+          boxes["header_#{key}"] = top_box[:text] if top_box&.dig(:text)
+          boxes["footer_#{key}"] = bottom_box[:text] if bottom_box&.dig(:text)
+        end
+      end
       header_footer = Models::HeaderFooter.new(
         margin_top: margin_mm(default_props[:margins][:top]),
         margin_bottom: margin_mm(default_props[:margins][:bottom]),
@@ -702,16 +940,24 @@ module Loom
         footer_offset: HEADER_FOOTER_OFFSET_MM,
         font_name: top&.dig(:font_name) || bottom&.dig(:font_name) || HEADER_FOOTER_FONT_NAME,
         font_size: top&.dig(:font_size) || bottom&.dig(:font_size) || HEADER_FOOTER_FONT_SIZE_PT,
-        rule_width: top&.dig(:rule_width) || bottom&.dig(:rule_width) || HEADER_FOOTER_RULE_WIDTH_PT
+        rule_width: top&.dig(:rule_width) || bottom&.dig(:rule_width) || HEADER_FOOTER_RULE_WIDTH_PT,
+        header_template: header_template,
+        footer_template: footer_template,
+        page_margin_boxes: boxes.empty? ? nil : boxes
       )
       sequence = Models::PageSequence.new(
         role: 'body',
-        header: top&.dig(:text),
-        footer: bottom&.dig(:text),
-        header_align: top&.dig(:align),
-        footer_align: bottom&.dig(:align)
+        header: top_boxes.length == 1 ? top&.dig(:text) : header_template,
+        footer: bottom_boxes.length == 1 ? bottom&.dig(:text) : footer_template,
+        header_align: top_boxes.length == 1 ? top&.dig(:align) : nil,
+        footer_align: bottom_boxes.length == 1 ? bottom&.dig(:align) : nil
       )
       [header_footer, [sequence]]
+    end
+
+    def compose_margin_box_text(boxes)
+      texts = boxes.filter_map { |box| box[:text] unless box[:text].to_s.empty? }
+      texts.empty? ? nil : texts.join(' ')
     end
 
     def warn_on_conflicting_box_styles(top, bottom)
@@ -743,6 +989,80 @@ module Loom
                 'the Arrolio header_footer margin_lr uses the left margin')
       end
       left
+    end
+
+    # --- font faces -----------------------------------------------------
+
+    def compile_font_manifest
+      return nil if @stylesheet.font_faces.empty?
+
+      families = {}
+      faces = []
+      @stylesheet.font_faces.each do |face|
+        info = font_face_info(face)
+        next unless info
+
+        family = info.delete('family')
+        variant = info.delete('variant')
+        src = info.delete('src')
+        (families[family] ||= {})[variant] = src if src
+        faces << info.merge('family' => family, 'variant' => variant,
+                            'src' => src).compact
+      end
+      return nil if families.empty? && faces.empty?
+
+      { 'families' => families, 'faces' => faces }
+    end
+
+    def font_face_info(face)
+      selector = '@font-face'
+      info = { 'variant' => 'regular' }
+      weight_bold = false
+      style_italic = false
+      face.declarations.each do |declaration|
+        case declaration.property
+        when 'font-family'
+          name = strip_quotes(declaration.value.strip)
+          if name.empty?
+            unsupported_value(declaration, selector, 'font-family must name a family')
+            return nil
+          end
+          info['family'] = name
+        when 'src'
+          url = declaration.value[/url\(\s*["']?([^"')]+)["']?\s*\)/i, 1]
+          unless url
+            unsupported_value(declaration, selector, 'expected url(...) in src')
+            return nil
+          end
+          info['src'] = url
+        when 'font-weight'
+          info['weight'] = declaration.value.strip
+          weight_bold = ['bold', '700', '800', '900'].include?(declaration.value.strip.downcase)
+        when 'font-style'
+          info['style'] = declaration.value.strip.downcase
+          style_italic = ['italic', 'oblique'].include?(info['style'])
+        when 'font-display'
+          info['display'] = declaration.value.strip.downcase
+        when 'font-stretch'
+          info['stretch'] = declaration.value.strip.downcase
+        when 'font-feature-settings'
+          info['feature_settings'] = declaration.value.strip
+        when 'unicode-range'
+          info['unicode_range'] = declaration.value.strip
+        else
+          warning(:unsupported_declaration,
+                  "#{declaration.property} is not supported in #{selector}",
+                  line: declaration.line, selector: selector)
+        end
+      end
+      unless info['family']
+        warning(:unsupported_declaration, '@font-face requires font-family', line: face.line,
+                                                                             selector: selector)
+        return nil
+      end
+      info['variant'] = [('bold' if weight_bold), ('italic' if style_italic)].compact.join('_')
+      info['variant'] = 'regular' if info['variant'].empty?
+      info
     end
 
     # --- values ---------------------------------------------------------

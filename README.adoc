@@ -50,8 +50,16 @@ their YAML is serialized by lutaml-model with `to_yaml`.
 | `margin`, `margin-top`, ... | `margins` (CSS lengths kept as strings)
 |===
 
-`@page :first`, `@page :blank` and `name:pseudo` selectors are diagnosed as
-unsupported (Arrolio has default, odd and even page templates only).
+`@page :first` compiles to a `first` template (`first_page_template`),
+`:blank` to a `blank` template, `:nth(expr)` to `nth_<expr>` templates, and
+`name:pseudo` to `name_<pseudo>` templates inheriting the named template.
+The selector list is emitted as `page_selectors` for the Arrolio CSS
+compiler parity contract.
+
+`@font-face` rules compile into `font_manifest` (`families` + `faces`
+with weight/style/display/stretch/feature-settings/unicode-range
+descriptors). `@media print`/`all` blocks are unwrapped; other media and
+unsupported `@supports` conditions produce typed diagnostics.
 
 === Margin boxes
 
@@ -71,11 +79,12 @@ unsupported (Arrolio has default, odd and even page templates only).
 | `border-bottom: 0.5pt solid black` | `header_footer` `rule_width: 0.5`
 |===
 
-Arrolio has one header line and one footer line: a second top (or bottom)
-margin box, corner boxes, and side boxes (`@left-top`, ...) are diagnosed
-and ignored. `counter(pages)` is not supported (Arrolio page templates only
-resolve the current page number). Margin boxes on non-default `@page` rules
-(`:left`, `:right`, named pages) are diagnosed and ignored.
+All six top/bottom margin boxes are compiled; multiple boxes on one side
+compose into `header_template`/`footer_template` and
+`page_margin_boxes`. Corner boxes and side boxes are diagnosed and
+ignored. `counter(pages)` compiles to `%p` and `element(name)` to
+`{{element:name}}`. Margin boxes on non-default `@page` rules are
+diagnosed and ignored.
 
 The `header_footer` margin numbers are taken from the default page margins
 (`margin_top`, `margin_bottom`, `margin_lr` in millimetres, as Arrolio
@@ -118,6 +127,14 @@ Declarations map onto `LayoutSpec` style attributes:
 | `text-transform` | `text_transform`
 | `hyphens: auto` | `hyphenate: true`
 | `--loom-parent: body` | `parent: body` (Loom extension custom property)
+| `font-weight`, `font-style` | `font_weight`, `font_style` |
+| `background-color`, `border` | `background_color`, `border` |
+| `text-decoration: line-through/overline` | `text_decoration` |
+| `writing-mode`, `text-orientation`, `text-combine-upright` | same-named style attributes |
+| `ruby-position`, `ruby-align`, `text-emphasis` | same-named style attributes |
+| `float`, `position: running(...)` | `float`, `position` |
+| logical `margin-inline/block-*`, `padding-inline/block-*` | same-named style attributes |
+| `@page { writing-mode; column-count/gap/rule }` | template `writing_mode` / `columns` |
 |===
 
 A stylesheet always compiles a `main` flow (`region: body`,
@@ -153,3 +170,20 @@ BUNDLE_GEMFILE=../arrolio/Gemfile bundle exec rspec
 
 The specification that scoped this start is
 https://github.com/arrolio/design/issues/46[arrolio/design#46].
+
+== Structured authoring API
+
+CSS cannot express every Arrolio LayoutSpec field. `Loom::Author` builds a
+`Models::LayoutSpecDocument` for vertical/RTL writing modes, annotation
+lanes, visibility layers, cover-logo configuration and classical furniture:
+
+[source,ruby]
+----
+document = Loom::Author.build do |author|
+  author.page_template(:body, page_size: 'A4', writing_mode: 'tb_rl')
+  author.annotation_lane(:pron, lane: 'over', size_ratio: 0.5, gap: 2)
+  author.layer(id: 'notes', name: 'Notes', default: false)
+  author.cover_logo(width_mm: 35.0)
+end
+document.to_yaml
+----

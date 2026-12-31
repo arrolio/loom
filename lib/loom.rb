@@ -13,6 +13,7 @@ module Loom
   autoload :Compiler, 'loom/compiler'
   autoload :Css, 'loom/css'
   autoload :Models, 'loom/models'
+  autoload :Author, 'loom/author'
 
   module_function
 
