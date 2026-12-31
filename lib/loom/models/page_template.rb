@@ -9,11 +9,19 @@ module Loom
       attribute :page_size, Lutaml::Model::Type::Value
       attribute :margins, Margins
       attribute :region_extents, RegionExtents
+      attribute :writing_mode, :string
+      attribute :columns, :hash
+      attribute :character_grid, :hash
+      attribute :furniture, :hash
 
       key_value do
         map 'page_size', to: :page_size
         map 'margins', to: :margins
         map 'region_extents', to: :region_extents
+        map 'writing_mode', to: :writing_mode
+        map 'columns', to: :columns
+        map 'character_grid', to: :character_grid
+        map 'furniture', to: :furniture
       end
     end
   end

@@ -31,6 +31,27 @@ module Loom
       attribute :underline, :boolean
       attribute :text_transform, :string
       attribute :hyphenate, :boolean
+      attribute :writing_mode, :string
+      attribute :text_orientation, :string
+      attribute :text_combine_upright, Lutaml::Model::Type::Value
+      attribute :font_weight, :string
+      attribute :font_style, :string
+      attribute :background_color, :string
+      attribute :border, :string
+      attribute :text_decoration, :string
+      attribute :float, :string
+      attribute :position, :string
+      attribute :ruby_position, :string
+      attribute :ruby_align, :string
+      attribute :text_emphasis, :string
+      attribute :margin_inline_start, :float
+      attribute :margin_inline_end, :float
+      attribute :margin_block_start, :float
+      attribute :margin_block_end, :float
+      attribute :padding_inline_start, :float
+      attribute :padding_inline_end, :float
+      attribute :padding_block_start, :float
+      attribute :padding_block_end, :float
 
       key_value do
         map 'parent', to: :parent
@@ -59,6 +80,27 @@ module Loom
         map 'underline', to: :underline
         map 'text_transform', to: :text_transform
         map 'hyphenate', to: :hyphenate
+        map 'writing_mode', to: :writing_mode
+        map 'text_orientation', to: :text_orientation
+        map 'text_combine_upright', to: :text_combine_upright
+        map 'font_weight', to: :font_weight
+        map 'font_style', to: :font_style
+        map 'background_color', to: :background_color
+        map 'border', to: :border
+        map 'text_decoration', to: :text_decoration
+        map 'float', to: :float
+        map 'position', to: :position
+        map 'ruby_position', to: :ruby_position
+        map 'ruby_align', to: :ruby_align
+        map 'text_emphasis', to: :text_emphasis
+        map 'margin_inline_start', to: :margin_inline_start
+        map 'margin_inline_end', to: :margin_inline_end
+        map 'margin_block_start', to: :margin_block_start
+        map 'margin_block_end', to: :margin_block_end
+        map 'padding_inline_start', to: :padding_inline_start
+        map 'padding_inline_end', to: :padding_inline_end
+        map 'padding_block_start', to: :padding_block_start
+        map 'padding_block_end', to: :padding_block_end
       end
     end
   end
