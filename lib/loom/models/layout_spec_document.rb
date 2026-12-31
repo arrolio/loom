@@ -15,11 +15,11 @@ module Loom
       attribute :cover_logo, :hash
       attribute :font_manifest, :hash
       attribute :annotation_lanes, :hash
-      attribute :layers, :array
+      attribute :layers, :hash, collection: true
       attribute :styles, :hash
       attribute :flows, :hash
       attribute :first_page_template, :string
-      attribute :page_selectors, :array
+      attribute :page_selectors, :hash, collection: true
 
       key_value do
         map 'default_page_template', to: :default_page_template
