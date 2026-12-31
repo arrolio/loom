@@ -533,7 +533,7 @@ module Loom
       return ['right', nil] if pseudo_s == 'right'
       return ['first', nil] if pseudo_s == 'first'
       return ['blank', nil] if pseudo_s == 'blank'
-      return ["nth_#{page_pseudo_key(pseudo_s)}", nil] if pseudo_s.match?(/\Anth\([^)]+\)\z/i)
+      return [page_pseudo_key(pseudo_s), nil] if pseudo_s.match?(/\Anth\([^)]+\)\z/i)
 
       [nil, nil]
     end
@@ -861,13 +861,13 @@ module Loom
         when 'none', 'normal' then return nil
         when /\Acounter\(\s*page\s*\)\z/ then text << '%d'
         when /\Astring\(\s*([\w-]+)\s*\)\z/ then text << "{{#{Regexp.last_match(1)}}}"
-        when /\Acounter\(\s*pages\s*\)\z/
-          unsupported_value(declaration, selector,
-                            'counter(pages) is not supported; Arrolio page templates only resolve the page number (%d)')
+        when /\Acounter\(\s*pages\s*\)\z/ then text << '%p'
+        when /\Aelement\(\s*([\w-]+)\s*\)\z/ then text << "{{element:#{Regexp.last_match(1)}}}"
         else
           unsupported_value(declaration, selector,
                             "content token #{token.inspect} is not supported " \
-                            '(use quoted strings, counter(page) or string(name))')
+                            '(use quoted strings, counter(page), counter(pages), ' \
+                            'string(name) or element(name))')
         end
       end
       text
