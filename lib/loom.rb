@@ -14,6 +14,7 @@ module Loom
   autoload :Css, 'loom/css'
   autoload :Models, 'loom/models'
   autoload :Author, 'loom/author'
+  autoload :Frame, 'loom/frame'
 
   module_function
 

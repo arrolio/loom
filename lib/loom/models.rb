@@ -17,5 +17,6 @@ module Loom
     autoload :LayoutSpecDocument, 'loom/models/layout_spec_document'
     autoload :PageSequence, 'loom/models/page_sequence'
     autoload :FlowRulesDocument, 'loom/models/flow_rules_document'
+    autoload :FrameDocument, 'loom/models/frame'
   end
 end
