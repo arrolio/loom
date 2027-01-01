@@ -6,6 +6,7 @@ module Loom
   module Frame
     autoload :Compiler, 'loom/frame/compiler'
     autoload :Extensions, 'loom/frame/extensions'
+    autoload :Idml, 'loom/frame/idml'
     autoload :Streaming, 'loom/frame/streaming'
     autoload :Result, 'loom/frame/result'
 
