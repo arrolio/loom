@@ -72,7 +72,7 @@ module Loom
     class FrameSwatch < Lutaml::Model::Serializable
       attribute :id, :string
       attribute :name, :string
-      attribute :color, Lutaml::Model::Type::Value
+      attribute :color, :hash
 
       key_value do
         map 'id', to: :id
@@ -117,7 +117,7 @@ module Loom
       attribute :font_family, :string
       attribute :font_style, :string
       attribute :point_size, :float
-      attribute :leading, Lutaml::Model::Type::Value
+      attribute :leading, :hash
       attribute :justification, :string
       attribute :left_indent, :float
       attribute :right_indent, :float
@@ -128,8 +128,8 @@ module Loom
       attribute :keep_with_next, :boolean
       attribute :keep_all_lines_together, :boolean
       attribute :fill_color, :string
-      attribute :tabs, Lutaml::Model::Type::Value
-      attribute :list, Lutaml::Model::Type::Value
+      attribute :tabs, :hash, collection: true
+      attribute :list, :hash
 
       key_value do
         map 'id', to: :id
@@ -238,7 +238,7 @@ module Loom
       attribute :based_on, :string
       attribute :fill_color, :string
       attribute :vertical_justification, :string
-      attribute :insets, Lutaml::Model::Type::Value
+      attribute :insets, :float, collection: true
 
       key_value do
         map 'id', to: :id
@@ -273,7 +273,7 @@ module Loom
     class FramePage < Lutaml::Model::Serializable
       attribute :id, :string
       attribute :name, :string
-      attribute :bounds, Lutaml::Model::Type::Value
+      attribute :bounds, :hash
       attribute :margins, FramePageMargins
       attribute :master_page, :string
 
@@ -290,7 +290,7 @@ module Loom
     class FrameTextWrap < Lutaml::Model::Serializable
       attribute :mode, :string
       attribute :side, :string
-      attribute :offsets, Lutaml::Model::Type::Value
+      attribute :offsets, :float, collection: true
       attribute :invert, :boolean
 
       key_value do
@@ -323,12 +323,12 @@ module Loom
       attribute :kind, :string
       attribute :id, :string
       attribute :story_id, :string
-      attribute :bounds, Lutaml::Model::Type::Value
-      attribute :transform, Lutaml::Model::Type::Value
+      attribute :bounds, :hash
+      attribute :transform, :float, collection: true
       attribute :previous_frame, :string
       attribute :next_frame, :string
       attribute :columns, :integer
-      attribute :inset, Lutaml::Model::Type::Value
+      attribute :inset, :float, collection: true
       attribute :vertical_justification, :string
       attribute :first_baseline_offset, :float
       attribute :text_wrap, FrameTextWrap
@@ -338,9 +338,9 @@ module Loom
       attribute :stroke_weight, :float
       attribute :asset_uri, :string
       attribute :alt, :string
-      attribute :path, Lutaml::Model::Type::Value
-      attribute :start_point, Lutaml::Model::Type::Value
-      attribute :end_point, Lutaml::Model::Type::Value
+      attribute :path, :hash
+      attribute :start_point, :hash
+      attribute :end_point, :hash
       attribute :layer_id, :string
       attribute :conditions, :string, collection: true
       attribute :children, FramePageItem, collection: true
@@ -430,7 +430,7 @@ module Loom
     # FrameParagraph frame-model value.
     class FrameParagraph < Lutaml::Model::Serializable
       attribute :style_id, :string
-      attribute :runs, Lutaml::Model::Type::Value
+      attribute :runs, :hash, collection: true
 
       key_value do
         map 'style_id', to: :style_id
@@ -457,7 +457,7 @@ module Loom
     class FrameTableRow < Lutaml::Model::Serializable
       attribute :row_type, :string
       attribute :min_height, :float
-      attribute :cells, Lutaml::Model::Type::Value, collection: true
+      attribute :cells, :hash, collection: true
 
       key_value do
         map 'row_type', to: :row_type
