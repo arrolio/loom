@@ -106,12 +106,15 @@ module Loom
       end
 
       def extra_key(key)
-        key.tr(':-', '__')
+        key.sub(':', '__').tr('-', '_')
       end
 
       def typed_value(value)
-        tokens = value.split(/\s+/).map(&:downcase).reject(&:empty?)
-        tokens.length <= 1 ? value.strip : tokens
+        stripped = value.strip
+        return stripped if stripped.include?(',')
+
+        tokens = stripped.split(/\s+/).map(&:downcase).reject(&:empty?)
+        tokens.length <= 1 ? stripped : tokens
       end
 
       def apply_mapped(property, value, properties, extras, diagnostics, key)
