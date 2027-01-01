@@ -368,7 +368,7 @@ RSpec.describe Loom::Compiler do
     end
   end
 
-  describe 'SOTA CSS Paged Media coverage' do
+  describe 'CSS Paged Media coverage' do
     it 'parses @font-face descriptors into the font manifest' do
       result = compile(<<~CSS)
         @font-face {
